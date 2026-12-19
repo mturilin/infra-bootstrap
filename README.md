@@ -1,8 +1,29 @@
 # infra-bootstrap
 
-Public, unauthenticated home for the **remote-target seed scripts** used by
-`spawn`, the provisioning folder of [`mturilin/dotfiles`](https://github.com/mturilin/dotfiles)
-(private; `spawn/`).
+Public, unauthenticated home for the scripts that run on a machine **before**
+the private [`mturilin/dotfiles`](https://github.com/mturilin/dotfiles) repo
+can be cloned there: the new-machine **bootstrap** and the **remote-target seed
+scripts** used by `spawn`, its provisioning folder (`spawn/`).
+
+## New machine: bootstrap.sh
+
+Run as your normal user (not root), in a terminal, on Arch, openSUSE or Ubuntu
+(or a derivative, picked from `/etc/os-release`):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v4/bootstrap.sh)"
+```
+
+It installs git, gh and chezmoi, signs in to GitHub (`gh auth login`; the
+script waits for it, then carries on), clones the dotfiles and declares the
+machine (`chezmoi init mturilin`: profile and features, asked once), then runs
+the clone's `spawn/prep-dev-<distro>.sh`. The next steps are in the dotfiles
+README. Run it again after a failure: what is done already is skipped. Use
+`bash -c "$(curl …)"`, not `curl … | bash`: the prompts need the terminal.
+`PREP_ENABLE_SSHD=1` in front keeps sshd on (a remote controller);
+`BOOTSTRAP_GH_USER` clones another user's dotfiles.
+
+## Remote targets: prep-remote-*.sh
 
 These scripts are the irreducible step that runs **on a fresh target** before
 a `spawn` controller can take it over via SSH: ensure `sshd`, create a sudo
@@ -15,7 +36,7 @@ can be piped straight from `curl`; inputs come from env vars and the script
 exits loudly if one is missing. The only prompt is the new user's password,
 read from the terminal.
 
-## Usage
+### Usage
 
 Run on the target. Install the controller's key so it can log in —
 `PREP_SSH_KEY_GH` pulls it from `github.com/<user>.keys`, or `PREP_SSH_KEY`
@@ -31,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v3/prep-re
 
 Pin to a tag (`v3`, …) rather than a branch for reproducible bootstraps.
 
-### Env vars
+#### Env vars
 
 | Var | Meaning |
 |---|---|
@@ -47,7 +68,7 @@ a target, an SSH key (`PREP_SSH_KEY` / `PREP_SSH_KEY_GH`); otherwise the
 script exits before changing anything. An existing user without a password
 gets a warning: set one with `passwd`, or sudo cannot work for it.
 
-## Examples
+### Examples
 
 Env vars go **before** `bash` so they reach the piped script. Below, `URL` is
 `https://raw.githubusercontent.com/mturilin/infra-bootstrap/v3` — pick the
@@ -75,7 +96,7 @@ that the controller can't connect — rerun without it (the default enables sshd
 ## Source of truth
 
 These files — scripts **and this README** — are **mirrored from the `spawn/`
-folder of `mturilin/dotfiles`** (`spawn/prep-remote-*.sh` and
+folder of `mturilin/dotfiles`** (`spawn/bootstrap.sh`, `spawn/prep-remote-*.sh` and
 `spawn/bootstrap/README.md`). Edit them there and let `spawn/publish-seeds`
 sync them. Do not edit here directly; changes will be overwritten on the next
 sync.
