@@ -129,7 +129,7 @@ say "  sudo: $sudo_state"
 if [ "$PREP_ENABLE_SSHD" != "1" ]; then
   warn "sshd is off — rerun with PREP_ENABLE_SSHD=1 before the controller can connect."
 else
-  say "Next, either set it up from here, as its user: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/bootstrap.sh)\""
+  say "Next, either set it up from here, as its user: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v6/bootstrap.sh)\""
   say "or declare it here (that bootstrap, or chezmoi init) and, from the controller: ./spawn apply --host <name>"
   say "  (sudo here asks for $target_user's password, once)"
 fi

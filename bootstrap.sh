@@ -145,8 +145,7 @@ else
   cat <<EOF
   cd $src/spawn
   ./spawn apply                      # packages and toolchains (sudo password once)
-  eval "\$(op signin)"                # 1Password, for the age key
-  ./spawn helper age-key-install     # the age key, once per machine
+  ./spawn helper age-key-install     # the age key from Bitwarden, once per machine
   chezmoi apply                      # the dotfiles
 EOF
 fi

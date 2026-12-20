@@ -11,7 +11,7 @@ Run as your normal user (not root), in a terminal, on Arch, openSUSE or Ubuntu
 (or a derivative, picked from `/etc/os-release`):
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/bootstrap.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v6/bootstrap.sh)"
 ```
 
 It installs git, gh, chezmoi and uv, signs in to GitHub (`gh auth login`; the
@@ -52,14 +52,14 @@ Run on the target. Install the controller's key so it can log in —
 takes a literal key:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/prep-remote-arch.sh \
+curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v6/prep-remote-arch.sh \
   | PREP_SSH_KEY_GH=mturilin bash
 #   ubuntu/suse: swap in prep-remote-ubuntu.sh / prep-remote-suse.sh
 #   from a root shell, also create the login user:
 #     curl -fsSL .../prep-remote-arch.sh | PREP_USER=<name> PREP_SSH_KEY_GH=mturilin bash
 ```
 
-Pin to a tag (`v5`, …) rather than a branch for reproducible bootstraps.
+Pin to a tag (`v6`, …) rather than a branch for reproducible bootstraps.
 
 #### Env vars
 
@@ -79,7 +79,7 @@ gets a warning: set one with `passwd`, or sudo cannot work for it.
 ### Examples
 
 Env vars go **before** `bash` so they reach the piped script. Below, `URL` is
-`https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5` — pick the
+`https://raw.githubusercontent.com/mturilin/infra-bootstrap/v6` — pick the
 script for the target's distro (`prep-remote-arch.sh` / `-ubuntu.sh` / `-suse.sh`).
 
 ```bash
