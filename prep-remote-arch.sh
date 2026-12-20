@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # What: Seed a fresh Arch target so a spawn controller can take it over via SSH.
 # Why: pyinfra (spawn's engine) can't connect until sshd + a sudo user (with the
-#      controller's key) exist, and its AUR ops need paru on the target. This is the
-#      irreducible pre-spawn step that must run on the target itself.
+#      controller's key) exist. This is the irreducible pre-spawn step that must run
+#      on the target itself. The AUR helper is not here: `spawn apply` uses the one the
+#      machine has or installs paru-bin itself (ops/aur.py).
 # Design: Standalone (curl|bash-able) — does NOT source lib/, so it works with no repo
 #         clone. Inputs come from env vars only and it exits loudly if one is missing;
 #         the only prompts are the new user's password and sudo's, both read from the
 #         terminal (curl|bash has no usable stdin). Idempotent. Uses $SUDO so it runs
 #         both as root (bare image) and as a normal sudo user; installs the `sudo`
-#         package itself. paru is built as the non-root target user (makepkg refuses
-#         root). Narrates each step via say().
-#         Shared by prep-dev-arch.sh (PREP_IS_CONTROLLER=1; PREP_ENABLE_SSHD=0 by
-#         default, or 1 for a remote controller).
+#         package itself. Narrates each step via say().
 # Gotchas: sshd enable is opt-out via PREP_ENABLE_SSHD=0 so a dev laptop isn't turned
 #          into an SSH server. Run as root to create a user (PREP_USER=<name>). Authorize
 #          the controller with PREP_SSH_KEY='ssh-ed25519 …' and/or PREP_SSH_KEY_GH=<gh-user>
@@ -27,7 +25,6 @@ PREP_USER="${PREP_USER:-}"
 PREP_SSH_KEY="${PREP_SSH_KEY:-}"
 PREP_SSH_KEY_GH="${PREP_SSH_KEY_GH:-}"
 PREP_SET_PASSWORD="${PREP_SET_PASSWORD:-0}"
-PREP_IS_CONTROLLER="${PREP_IS_CONTROLLER:-0}"   # set by prep-dev: this host is its own controller
 
 # Output helpers — colored only on a tty so logs/pipes stay clean.
 if [ -t 1 ]; then B=$'\033[1;34m'; Y=$'\033[1;33m'; R=$'\033[1;31m'; X=$'\033[0m'; else B=; Y=; R=; X=; fi
@@ -43,11 +40,11 @@ if [ "$is_root" = 1 ]; then
   [ -n "$PREP_USER" ] || die "running as root but PREP_USER is unset — set PREP_USER=<name>"
   if ! id "$PREP_USER" &>/dev/null; then
     # sudo asks for the user's own password, so a user created here without one
-    # could never use sudo at all (on Arch the paru build then fails mid-run).
+    # could never use sudo at all.
     [ "$PREP_SET_PASSWORD" = "1" ] \
       || die "new user '$PREP_USER' needs a password, or it could never use sudo — add PREP_SET_PASSWORD=1 (you type it once), or create the user first and run as that user"
     # A remote target is reached by the controller over SSH, with a key.
-    if [ "$PREP_IS_CONTROLLER" != "1" ] && [ -z "$PREP_SSH_KEY" ] && [ -z "$PREP_SSH_KEY_GH" ]; then
+    if [ -z "$PREP_SSH_KEY" ] && [ -z "$PREP_SSH_KEY_GH" ]; then
       die "new user '$PREP_USER' has no SSH key for the controller to log in with — set PREP_SSH_KEY and/or PREP_SSH_KEY_GH"
     fi
   fi
@@ -65,9 +62,6 @@ if [ "$PREP_ENABLE_SSHD" = "1" ]; then
   $SUDO pacman -S --needed --noconfirm openssh
   $SUDO systemctl enable --now sshd
   sshd_state="enabled"
-elif [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "Skipping sshd (this host is the controller — inbound SSH not needed)"
-  sshd_state="skipped (controller)"
 else
   warn "sshd was NOT enabled (PREP_ENABLE_SSHD=0) — the controller cannot reach this host yet."
   warn "If this is a remote target, rerun with PREP_ENABLE_SSHD=1 (the default)."
@@ -125,47 +119,23 @@ fi
 #    line commented out, so without it wheel members may not use sudo at all ("not in
 #    the sudoers file"). Never passwordless: sudo always asks for the password; a controller
 #    running `./spawn apply --host` from a terminal types it once.
-#    Skipped on a controller (PREP_IS_CONTROLLER=1): your own machine's sudo stays as it is.
-if [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "Skipping sudoers (controller — leaving your local sudo unchanged)"
-  sudo_state="unchanged (controller)"
-else
-  say "Letting '$target_user' use sudo with their own password (group wheel, /etc/sudoers.d/wheel)"
-  $SUDO usermod -aG wheel "$target_user"
-  printf '%s\n' '%wheel ALL=(ALL:ALL) ALL' | $SUDO tee /etc/sudoers.d/wheel > /dev/null
-  $SUDO chmod 440 /etc/sudoers.d/wheel
-  $SUDO visudo -cf /etc/sudoers.d/wheel > /dev/null || die "invalid sudoers file /etc/sudoers.d/wheel"
-  sudo_state="group wheel, with password"
-fi
-
-# 5. paru (AUR helper) — build deps via pacman, build as the non-root target user.
-$SUDO pacman -S --needed --noconfirm git base-devel
-if [ "$(id -un)" = "$target_user" ]; then as_target=(bash); else as_target=(sudo -u "$target_user" bash); fi
-if "${as_target[@]}" -c 'command -v paru' &>/dev/null; then
-  say "paru already installed"
-else
-  say "Building paru as '$target_user' (makepkg refuses root)"
-  "${as_target[@]}" -euo pipefail <<'BUILD'
-    tmpdir="$(mktemp -d)"
-    trap 'rm -rf "$tmpdir"' EXIT
-    curl -fsSL https://aur.archlinux.org/cgit/aur.git/snapshot/paru.tar.gz \
-      | tar -xz -C "$tmpdir"
-    cd "$tmpdir/paru"
-    makepkg -si --noconfirm
-BUILD
-fi
+#   .
+say "Letting '$target_user' use sudo with their own password (group wheel, /etc/sudoers.d/wheel)"
+$SUDO usermod -aG wheel "$target_user"
+printf '%s\n' '%wheel ALL=(ALL:ALL) ALL' | $SUDO tee /etc/sudoers.d/wheel > /dev/null
+$SUDO chmod 440 /etc/sudoers.d/wheel
+$SUDO visudo -cf /etc/sudoers.d/wheel > /dev/null || die "invalid sudoers file /etc/sudoers.d/wheel"
+sudo_state="group wheel, with password"
 
 say "Arch target seeded — summary:"
 say "  user: $target_user"
 say "  sshd: $sshd_state"
 say "  keys: $key_state"
 say "  sudo: $sudo_state"
-if [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "This host is a controller — run ./spawn apply (sudo asks for your password once)."
-elif [ "$PREP_ENABLE_SSHD" != "1" ]; then
+if [ "$PREP_ENABLE_SSHD" != "1" ]; then
   warn "sshd is off — rerun with PREP_ENABLE_SSHD=1 before the controller can connect."
 else
-  say "Next, on this host: install chezmoi and run 'chezmoi init mturilin' to declare it."
-  say "Then, from the controller, in a terminal: ./spawn apply --host <name>"
+  say "Next, either set it up from here, as its user: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/bootstrap.sh)\""
+  say "or declare it here (that bootstrap, or chezmoi init) and, from the controller: ./spawn apply --host <name>"
   say "  (sudo here asks for $target_user's password, once)"
 fi

@@ -11,17 +11,26 @@ Run as your normal user (not root), in a terminal, on Arch, openSUSE or Ubuntu
 (or a derivative, picked from `/etc/os-release`):
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v4/bootstrap.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/bootstrap.sh)"
 ```
 
-It installs git, gh and chezmoi, signs in to GitHub (`gh auth login`; the
-script waits for it, then carries on), clones the dotfiles and declares the
-machine (`chezmoi init mturilin`: profile and features, asked once), then runs
-the clone's `spawn/prep-dev-<distro>.sh`. The next steps are in the dotfiles
-README. Run it again after a failure: what is done already is skipped. Use
+It installs git, gh, chezmoi and uv, signs in to GitHub (`gh auth login`; the
+script waits for it, then carries on), clones the dotfiles (or fast-forwards an
+existing clone) and declares the machine (`chezmoi init mturilin`: profile and
+features, asked once). It ends by printing the everyday commands that do the
+rest (`spawn apply`, the age key, `chezmoi apply`), which the dotfiles README
+explains. Run it again after a failure: what is done already is skipped. Use
 `bash -c "$(curl …)"`, not `curl … | bash`: the prompts need the terminal.
-`PREP_ENABLE_SSHD=1` in front keeps sshd on (a remote controller);
-`BOOTSTRAP_GH_USER` clones another user's dotfiles.
+
+Unattended (a container, CI), nothing is asked when these are set:
+
+| Var | Meaning |
+|---|---|
+| `GH_TOKEN` | a GitHub token; gh uses it instead of `gh auth login` |
+| `BOOTSTRAP_PROFILE` | answers chezmoi's profile question (`desktop`, `headless`, `server`) |
+| `BOOTSTRAP_FEATURES` | answers the features question, `/`-separated (`printing/sshd`); set and empty for none |
+| `BOOTSTRAP_REPO` | where to clone from (a chezmoi repo argument or URL, `file:///path` for a local clone); default the GitHub user's dotfiles |
+| `BOOTSTRAP_GH_USER` | that GitHub user (default `mturilin`) |
 
 ## Remote targets: prep-remote-*.sh
 
@@ -29,7 +38,7 @@ These scripts are the irreducible step that runs **on a fresh target** before
 a `spawn` controller can take it over via SSH: ensure `sshd`, create a sudo
 user with a password (when run as root), install the controller's SSH key,
 put the user in the sudo group and let it use sudo with its password (a
-wheel rule on Arch and openSUSE), and — on Arch — build `paru`. They never grant passwordless sudo: the controller's
+wheel rule on Arch and openSUSE). They never grant passwordless sudo: the controller's
 `./spawn apply --host` asks for the user's password once. They are
 deliberately self-contained (no repo clone, no Python on the target) so they
 can be piped straight from `curl`; inputs come from env vars and the script
@@ -43,21 +52,20 @@ Run on the target. Install the controller's key so it can log in —
 takes a literal key:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v3/prep-remote-arch.sh \
+curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/prep-remote-arch.sh \
   | PREP_SSH_KEY_GH=mturilin bash
 #   ubuntu/suse: swap in prep-remote-ubuntu.sh / prep-remote-suse.sh
 #   from a root shell, also create the login user:
 #     curl -fsSL .../prep-remote-arch.sh | PREP_USER=<name> PREP_SSH_KEY_GH=mturilin bash
 ```
 
-Pin to a tag (`v3`, …) rather than a branch for reproducible bootstraps.
+Pin to a tag (`v5`, …) rather than a branch for reproducible bootstraps.
 
 #### Env vars
 
 | Var | Meaning |
 |---|---|
 | `PREP_ENABLE_SSHD` | `1` (default) installs + enables sshd; `0` skips it. If skipped on a remote target the controller can't connect — rerun with `1`. |
-| `PREP_IS_CONTROLLER` | `0` (default) = remote **target**: SSH key required, wheel sudo rule written (Arch, openSUSE). `1` = controller path: no key, no sudoers change. Used by `spawn`'s `prep-dev`; leave unset for curl\|bash targets. |
 | `PREP_USER` | when run as root, the login user to create (required as root) |
 | `PREP_SSH_KEY` | literal public key to authorize for the target user |
 | `PREP_SSH_KEY_GH` | GitHub username; authorizes keys from `github.com/<user>.keys` |
@@ -71,7 +79,7 @@ gets a warning: set one with `passwd`, or sudo cannot work for it.
 ### Examples
 
 Env vars go **before** `bash` so they reach the piped script. Below, `URL` is
-`https://raw.githubusercontent.com/mturilin/infra-bootstrap/v3` — pick the
+`https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5` — pick the
 script for the target's distro (`prep-remote-arch.sh` / `-ubuntu.sh` / `-suse.sh`).
 
 ```bash

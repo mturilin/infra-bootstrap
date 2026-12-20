@@ -7,9 +7,7 @@
 #         Inputs come from env vars only and it exits loudly if one is missing; the only
 #         prompt is the new user's password, read from the terminal. Idempotent. Uses
 #         $SUDO so it runs both as root (bare image) and as a normal sudo user, and
-#         installs the `sudo` package itself. Narrates each step via say(). Reused by
-#         prep-dev-suse.sh (PREP_IS_CONTROLLER=1; PREP_ENABLE_SSHD=0 by default, or 1
-#         for a remote controller).
+#         installs the `sudo` package itself. Narrates each step via say().
 # Gotchas: sshd enable is opt-out via PREP_ENABLE_SSHD=0. Run as root to create a user
 #          (PREP_USER=<name>). Authorize the controller with PREP_SSH_KEY='ssh-ed25519 …'
 #          and/or PREP_SSH_KEY_GH=<gh-user> (fetches github.com/<user>.keys); the controller
@@ -25,7 +23,6 @@ PREP_USER="${PREP_USER:-}"
 PREP_SSH_KEY="${PREP_SSH_KEY:-}"
 PREP_SSH_KEY_GH="${PREP_SSH_KEY_GH:-}"
 PREP_SET_PASSWORD="${PREP_SET_PASSWORD:-0}"
-PREP_IS_CONTROLLER="${PREP_IS_CONTROLLER:-0}"   # set by prep-dev: this host is its own controller
 
 # Output helpers — colored only on a tty so logs/pipes stay clean.
 if [ -t 1 ]; then B=$'\033[1;34m'; Y=$'\033[1;33m'; R=$'\033[1;31m'; X=$'\033[0m'; else B=; Y=; R=; X=; fi
@@ -45,7 +42,7 @@ if [ "$is_root" = 1 ]; then
     [ "$PREP_SET_PASSWORD" = "1" ] \
       || die "new user '$PREP_USER' needs a password, or it could never use sudo — add PREP_SET_PASSWORD=1 (you type it once), or create the user first and run as that user"
     # A remote target is reached by the controller over SSH, with a key.
-    if [ "$PREP_IS_CONTROLLER" != "1" ] && [ -z "$PREP_SSH_KEY" ] && [ -z "$PREP_SSH_KEY_GH" ]; then
+    if [ -z "$PREP_SSH_KEY" ] && [ -z "$PREP_SSH_KEY_GH" ]; then
       die "new user '$PREP_USER' has no SSH key for the controller to log in with — set PREP_SSH_KEY and/or PREP_SSH_KEY_GH"
     fi
   fi
@@ -63,9 +60,6 @@ if [ "$PREP_ENABLE_SSHD" = "1" ]; then
   $SUDO zypper --non-interactive install -y openssh
   $SUDO systemctl enable --now sshd
   sshd_state="enabled"
-elif [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "Skipping sshd (this host is the controller — inbound SSH not needed)"
-  sshd_state="skipped (controller)"
 else
   warn "sshd was NOT enabled (PREP_ENABLE_SSHD=0) — the controller cannot reach this host yet."
   warn "If this is a remote target, rerun with PREP_ENABLE_SSHD=1 (the default)."
@@ -127,31 +121,24 @@ fi
 #    targetpw), which a bare image does not have; these two lines are what openSUSE's
 #    sudo-policy-wheel-auth-self package installs. Never passwordless: sudo always asks
 #    for the password; a controller running `./spawn apply --host` from a terminal types
-#    it once. Skipped on a controller (PREP_IS_CONTROLLER=1): your own sudo stays as it is.
-if [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "Skipping sudoers (controller — leaving your local sudo unchanged)"
-  sudo_state="unchanged (controller)"
-else
-  say "Letting '$target_user' use sudo with their own password (group wheel, /etc/sudoers.d/wheel)"
-  getent group wheel > /dev/null || $SUDO groupadd -r wheel
-  $SUDO usermod -aG wheel "$target_user"
-  printf '%s\n' 'Defaults:%wheel !targetpw' '%wheel ALL=(ALL) ALL' | $SUDO tee /etc/sudoers.d/wheel > /dev/null
-  $SUDO chmod 440 /etc/sudoers.d/wheel
-  $SUDO visudo -cf /etc/sudoers.d/wheel > /dev/null || die "invalid sudoers file /etc/sudoers.d/wheel"
-  sudo_state="group wheel, with password"
-fi
+#    it once.
+say "Letting '$target_user' use sudo with their own password (group wheel, /etc/sudoers.d/wheel)"
+getent group wheel > /dev/null || $SUDO groupadd -r wheel
+$SUDO usermod -aG wheel "$target_user"
+printf '%s\n' 'Defaults:%wheel !targetpw' '%wheel ALL=(ALL) ALL' | $SUDO tee /etc/sudoers.d/wheel > /dev/null
+$SUDO chmod 440 /etc/sudoers.d/wheel
+$SUDO visudo -cf /etc/sudoers.d/wheel > /dev/null || die "invalid sudoers file /etc/sudoers.d/wheel"
+sudo_state="group wheel, with password"
 
 say "openSUSE target seeded — summary:"
 say "  user: $target_user"
 say "  sshd: $sshd_state"
 say "  keys: $key_state"
 say "  sudo: $sudo_state"
-if [ "$PREP_IS_CONTROLLER" = "1" ]; then
-  say "This host is a controller — run ./spawn apply (sudo asks for your password once)."
-elif [ "$PREP_ENABLE_SSHD" != "1" ]; then
+if [ "$PREP_ENABLE_SSHD" != "1" ]; then
   warn "sshd is off — rerun with PREP_ENABLE_SSHD=1 before the controller can connect."
 else
-  say "Next, on this host: install chezmoi and run 'chezmoi init mturilin' to declare it."
-  say "Then, from the controller, in a terminal: ./spawn apply --host <name>"
+  say "Next, either set it up from here, as its user: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/mturilin/infra-bootstrap/v5/bootstrap.sh)\""
+  say "or declare it here (that bootstrap, or chezmoi init) and, from the controller: ./spawn apply --host <name>"
   say "  (sudo here asks for $target_user's password, once)"
 fi
